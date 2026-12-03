@@ -44,10 +44,28 @@ a { color: inherit; }
   background: var(--ink); color: var(--paper);
 }
 .loader__count {
+  display: flex;
   font-family: var(--display); font-stretch: 150%; font-weight: 800;
-  font-size: clamp(4rem, 16vw, 14rem); line-height: 0.8;
+  font-size: clamp(4rem, 16vw, 14rem); line-height: 1;
   font-variant-numeric: tabular-nums;
+  margin-bottom: -0.1em; /* the 1em cells add air below the digits; keep them on the old baseline */
+  --count: 1.4s;
 }
+/*
+ * 000 to 100 as an odometer: each column is a strip of digits moved by a
+ * stepped transform. Transform animations run on the compositor, so the count
+ * starts with the first paint and keeps a steady pace while the main thread is
+ * busy building the scene (a count driven from JavaScript would stall there).
+ */
+.odo { display: block; height: 1em; overflow: hidden; }
+.odo__strip { display: flex; flex-direction: column; will-change: transform; }
+.odo__strip > span { display: block; height: 1em; }
+@keyframes odo-ten { to { transform: translateY(-10em); } }
+@keyframes odo-one { to { transform: translateY(-1em); } }
+/* ones: ten laps; tens: one lap; both end on the trailing 0. hundreds: 0, then 1 at the end */
+.odo--o .odo__strip { animation: odo-ten calc(var(--count) / 10) steps(10) 10 forwards; }
+.odo--t .odo__strip { animation: odo-ten var(--count) steps(10) forwards; }
+.odo--h .odo__strip { animation: odo-one var(--count) steps(1) forwards; }
 
 /* ---------- top bar: hides on the way down, back on the way up ---------- */
 .bar {
@@ -521,4 +539,6 @@ h2 {
 @media (prefers-reduced-motion: reduce) {
   .switch__thumb, .button, .bar { transition: none; }
   .part-hint__dot { animation: none; }
+  .odo__strip { animation: none !important; }
+  .odo--h .odo__strip { transform: translateY(-1em); } /* show 100 straight away */
 }

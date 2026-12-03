@@ -128,35 +128,33 @@ export default function Experience() {
     return () => window.clearTimeout(t);
   }, [ready]);
 
-  // Loader count: creeps up while the scene loads, so it reflects real waiting
-  // instead of starting a fixed count once everything is already there.
-  const count = useRef({ v: 0 });
-  const showCount = () => {
-    const el = document.querySelector(".loader__count");
-    if (el) el.textContent = String(Math.round(count.current.v)).padStart(3, "0");
-  };
-  useEffect(() => {
-    const creep = gsap.to(count.current, { v: 90, duration: 2.4, ease: "power2.out", onUpdate: showCount });
-    return () => {
-      creep.kill();
-    };
-  }, []);
-
-  // Opening sequence: runs once, when the WebGL scene is up.
+  // Opening sequence: runs once both the loader has counted to 100 (a CSS
+  // animation, see .odo) and the WebGL scene is up with its shaders compiled
+  // (see Warmup in Scene), whichever comes last.
   useGSAP(
     () => {
       if (!ready) return;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const d = (s: number) => (reduce ? 0 : s);
-      gsap.killTweensOf(count.current);
-      const tl = gsap.timeline();
-      tl.to(count.current, { v: 100, duration: d(0.25), ease: "power1.out", onUpdate: showCount })
-        .to(".loader", { yPercent: -100, duration: d(0.6), ease: "expo.inOut" })
-        .set(".loader", { display: "none" })
-        .to(rig, { intro: 1, duration: d(1.6), ease: "expo.out" }, "-=0.4")
-        .from(".giant span", { yPercent: 115, duration: d(0.9), ease: "expo.out", stagger: d(0.05) }, "<")
-        .from(".hero .fade", { autoAlpha: 0, y: 16, duration: d(0.6), ease: "power2.out", stagger: d(0.08) }, "-=0.75")
-        .from(".bar", { autoAlpha: 0, duration: d(0.6) }, "<");
+      const strip = document.querySelector<HTMLElement>(".odo--h .odo__strip");
+      const counted = strip?.getAnimations()[0]?.finished ?? Promise.resolve();
+      let tl: gsap.core.Timeline | null = null;
+      let alive = true;
+      const go = () => {
+        if (!alive) return;
+        tl = gsap.timeline();
+        tl.to(".loader", { yPercent: -100, duration: d(0.6), ease: "expo.inOut" })
+          .set(".loader", { display: "none" })
+          .to(rig, { intro: 1, duration: d(1.6), ease: "expo.out" }, "-=0.4")
+          .from(".giant span", { yPercent: 115, duration: d(0.9), ease: "expo.out", stagger: d(0.05) }, "<")
+          .from(".hero .fade", { autoAlpha: 0, y: 16, duration: d(0.6), ease: "power2.out", stagger: d(0.08) }, "-=0.75")
+          .from(".bar", { autoAlpha: 0, duration: d(0.6) }, "<");
+      };
+      counted.then(go, go);
+      return () => {
+        alive = false;
+        tl?.kill();
+      };
     },
     { scope: root, dependencies: [ready] },
   );
@@ -255,7 +253,25 @@ export default function Experience() {
   return (
     <div ref={root}>
       <div className="loader" aria-hidden="true">
-        <span className="loader__count">000</span>
+        {/* an odometer run by CSS (see .odo): it starts with the first paint and keeps a steady
+            pace while JavaScript is busy building the scene */}
+        <span className="loader__count">
+          <span className="odo odo--h">
+            <span className="odo__strip">
+              <span>0</span>
+              <span>1</span>
+            </span>
+          </span>
+          {["t", "o"].map((k) => (
+            <span key={k} className={`odo odo--${k}`}>
+              <span className="odo__strip">
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n, i) => (
+                  <span key={i}>{n}</span>
+                ))}
+              </span>
+            </span>
+          ))}
+        </span>
       </div>
 
       <Header />
