@@ -427,6 +427,37 @@ function LogoPicker({
   return null;
 }
 
+/**
+ * Calls onReady once the scene is mounted, its shaders are compiled and the
+ * first frames are drawn. compileAsync lets the driver build the programs in
+ * the background (where it supports that), so the frames after the loader
+ * lifts don't hitch on shader compiles, and the loader count runs smoothly.
+ */
+function Warmup({ onReady }: { onReady: () => void }) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const cb = useRef(onReady);
+  cb.current = onReady;
+  useEffect(() => {
+    let alive = true;
+    let raf = 0;
+    const done = () => {
+      if (!alive) return;
+      // two frames: the first real render (environment map, shadow targets) happens before the count starts
+      raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => alive && cb.current());
+      });
+    };
+    gl.compileAsync(scene, camera).then(done, done);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+    };
+  }, [gl, scene, camera]);
+  return null;
+}
+
 export default function Scene({
   colorway,
   onReady,
@@ -485,7 +516,6 @@ export default function Scene({
       onCreated={({ gl }) => {
         // Neutral keeps finish colours true to the swatches; see ToneMode for who applies it.
         gl.toneMappingExposure = 0.96;
-        onReady();
       }}
     >
       <Studio />
@@ -496,6 +526,7 @@ export default function Scene({
       <Rig colorway={colorway} />
       <LogoPicker onCycleFinish={onCycleFinish} onToggleQuiet={onToggleQuiet} />
       <LabelTracker />
+      <Warmup onReady={onReady} />
       {hq && <KeepAutoClear />}
       {hq && (
       <EffectComposer multisampling={4}>
